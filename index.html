@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>FeatherGraph</title>
+<link rel="stylesheet" href="app/tokens.css?v=1">
+<link rel="stylesheet" href="app/app.css?v=1">
+</head>
+<body>
+<div class="app" data-screen="untitled1">
+  <main class="screens">
+    <h1 class="large-title" id="title">무제</h1>
+  </main>
+
+  <div class="dock">
+    <nav class="tabbar" aria-label="메인 메뉴">
+      <span class="platter platter-main"></span>
+      <span class="platter platter-side"></span>
+      <span class="pill" hidden></span>
+      <canvas class="tabbar-canvas" aria-hidden="true"></canvas>
+
+      <button type="button" class="tab" data-tab="untitled1" data-group="main" aria-current="page"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
+      <button type="button" class="tab" data-tab="untitled2" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
+      <button type="button" class="tab" data-tab="untitled3" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
+      <button type="button" class="tab" data-tab="untitled4" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
+      <button type="button" class="tab tab-account" data-tab="settings" data-group="side" aria-label="설정"><span class="tab-icon"></span></button>
+    </nav>
+  </div>
+</div>
+<script type="module" src="app/rs/boot.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+/* 앱 틀: 실제 Apple Store 앱(iOS 26)을 따라요. 연한 회색 바탕, 큼직한 흰 카드, 굵은 제목, 위쪽 유리 버튼 */
+
+:root {
+  --bar-h: 76px;
+  --dock-side: 25px;
+  --side-col: 84px;
+  --dock-bottom: max(calc(env(safe-area-inset-bottom, 0px) - 8px), 16px);
+  --dock-clearance: calc(var(--bar-h) + var(--dock-bottom) + 32px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --nav-h: 56px;
+  --top-h: calc(var(--nav-h) + var(--safe-top));
+  --bar-rgb: 242, 242, 247;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="dark"] { --bar-rgb: 0, 0, 0; }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; position: fixed; inset: 0; width: 100%; overflow: hidden; }
+body {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; text-align: inherit; }
+
+.app {
+  position: relative;
+  max-width: 430px;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* 화면: 탭은 아직 모두 무제라서 큰 제목만 있어요 */
+.screens { position: absolute; inset: 0; padding: calc(var(--safe-top) + 24px) var(--gutter) 0; }
+.large-title { margin: 0; font-size: 36px; font-weight: 800; letter-spacing: -0.01em; }
+
+.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.sheet-head h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.field { display: grid; gap: 6px; margin-bottom: 14px; font-size: 15px; font-weight: 600; color: var(--text-secondary); }
+.field input, .field textarea { width: 100%; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--bg-card); font: inherit; font-size: 17px; font-weight: 400; color: var(--text-primary); outline: 0; resize: none; }
+
+/* ---------- 하단 탭 바 ----------
+   막대 유리·아이콘·글자·선택 알약·렌즈는 모두 캔버스(app/tabbar.js)가 그려요.
+   뒤 화면 사진이 아직 없거나 WebGL을 못 쓸 때만 CSS 유리 판(.platter)과 알약(.pill)이 대신해요.
+   버튼은 눌림과 접근성을 위해 그대로 두고 글자만 투명하게 해요. */
+
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--dock-bottom);
+  z-index: 50;
+  padding: 0 var(--dock-side);
+  pointer-events: none;
+}
+
+.tabbar {
+  /* 색은 캔버스가 읽어 가요. 밝은 테마 기준이에요 */
+  --tab-ink: #000000;
+  --tab-accent: #000000; /* 선택된 탭도 파란색이 아니라 같은 검정이에요 (진한 알약으로만 표시해요) */
+  --tab-pill: rgba(0, 0, 0, 0.075);
+  --tab-tint: rgba(255, 255, 255, 0.3);
+  --tab-edge: rgba(80, 64, 66, 0.28);
+  --tab-shadow: 0.08;
+  --tab-platter: rgba(255, 255, 255, 0.58);
+  --tab-platter-ring: rgba(0, 0, 0, 0.1);
+  /* 막대 유리(캔버스)가 읽어 가는 값 */
+  --tab-glass-base: #fcfcfe;
+  --tab-glass-keep: 0.34;
+  --tab-glass-desat: 0.22;
+  --tab-line: rgba(70, 66, 72, 0.3);
+  --tab-plat-shadow: 0.09;
+  --tab-plat-rim: 0.75;
+
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) var(--side-col);
+  height: var(--bar-h);
+  padding: 4px;
+  pointer-events: none;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 탭 바는 다크 모드에서도 밝은 유리예요 (어느 화면·모드에서도 막대가 검게 되지 않아요) */
+
+.platter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: -3;
+  border-radius: 999px;
+  background: var(--tab-platter);
+  -webkit-backdrop-filter: blur(22px) saturate(1.9);
+  backdrop-filter: blur(22px) saturate(1.9);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+  transition: scale 0.24s cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+html[data-theme="dark"] .platter {
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+}
+.platter-main { left: 0; right: var(--side-col); }
+.platter-side { right: 0; width: var(--bar-h); }
+
+/* 뒤 화면 사진이 준비되면 캔버스가 막대 유리를 직접 그려요. 캔버스 유리가 다 나타난 뒤(0.28초)에 CSS 판을 걷어요.
+   사진이 없어지면 이 클래스도 빠지면서 CSS 판이 바로 돌아와요. */
+.tabbar.has-glass .platter {
+  opacity: 0;
+  transition: opacity 0s linear 0.3s;
+  scale: 1 !important;
+}
+
+/* CSS 판일 때는 눌린 쪽 판만 살짝 부풀어요 */
+.tabbar.is-pressed[data-press="main"] .platter-main,
+.tabbar.is-pressed[data-press="side"] .platter-side { scale: 1.02; }
+
+.tabbar-canvas {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.tab {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  row-gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--tab-ink);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.tab[aria-current] { color: var(--tab-accent); }
+.tab-account { margin-left: 16px; }
+.tab:focus-visible { outline: 2px solid var(--tab-accent); outline-offset: -2px; }
+
+.tab-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.tab-icon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tab-label {
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+/* 캔버스가 그릴 때는 DOM 아이콘과 글자를 숨겨요 (스크린 리더와 눌림은 그대로) */
+.tabbar.is-gl .tab { color: transparent; }
+.tabbar.is-gl .tab-icon svg { visibility: hidden; }
+
+/* WebGL을 못 쓰는 기기: 알약과 색만 CSS로 */
+.pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -2;
+  border-radius: 999px;
+  background: var(--tab-pill);
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.25, 0.9, 0.3, 1), width 0.28s cubic-bezier(0.25, 0.9, 0.3, 1);
+}
+.tabbar.is-gl .pill { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .platter,
+  .pill { transition: none; }
+}
+html[data-theme="dark"] .lg-btn.primary { background: rgba(10, 132, 255, 0.9); }
+
+/* 꾹 눌러도 글자가 선택되거나 복사·공유 메뉴가 뜨지 않게 (입력칸은 글을 쓸 수 있어야 해서 예외) */
+html, body, .app, .app * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.app input, .app textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+img, svg { -webkit-user-drag: none; }
+
+/* 폭이 좁은 화면(작은 폰이나 확대해서 보는 경우): 바 양옆 여백과 계정 버튼 칸을 줄여서 탭 간격이 답답하지 않게 */
+@media (max-width: 380px) {
+  :root { --dock-side: 14px; --side-col: 66px; --bar-h: 64px; }
+  .tab-account { margin-left: 10px; }
+}
+
+/* 로그인은 사진 위에 떠 있어서 밝은 모드에서도 글자는 흰색, 유리는 어둡게 비쳐요 */
+
+.tb-hint { position: absolute; left: 50%; bottom: calc(var(--dock-bottom, 20px) + var(--bar-h) + 16px); z-index: 60; display: flex; align-items: center; gap: 8px; padding: 10px 16px 10px 12px; border-radius: 22px; background: rgba(28, 28, 30, 0.9); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, 8px); transition: opacity 0.3s ease, transform 0.4s var(--liquid, ease); }
+.tb-hint.on { opacity: 1; transform: translate(-50%, 0); }
+.tb-hint b { font-weight: 600; }
+.tb-hand { display: grid; width: 26px; height: 26px; animation: tbSwipe 1.4s ease-in-out 2; }
+.tb-hand svg { width: 26px; height: 26px; }
+@keyframes tbSwipe { 0% { transform: translateX(10px); opacity: 0.4; } 25% { opacity: 1; } 55% { transform: translateX(-14px); opacity: 1; } 100% { transform: translateX(10px); opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .tb-hand { animation: none; } }
+
+/* 꾹 눌러도 글자가 선택되지 않게 */
+html, body, .app, .app * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+img, svg { -webkit-user-drag: none; }
+@media (max-width: 380px) {
+  :root { --dock-side: 14px; --side-col: 66px; --bar-h: 64px; }
+  .tab-account { margin-left: 10px; }
+}
