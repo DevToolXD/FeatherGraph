@@ -36,12 +36,8 @@ const PRESS: Preset = Preset { w: 26.0, z: 1.0 };
 const EXCITE: Preset = Preset { w: 13.0, z: 1.0 };
 const PAGE: Preset = Preset { w: 20.0, z: 1.0 }; // 핫바 넘기기: 튕기지 않고 부드럽게 미끄러져요
 
-// 핫바: 옆으로 넘기면 바 안의 내용만 다음 쪽으로 바뀌어요 (설정 버튼은 그대로)
-// 탭은 아직 정해지지 않아서 모두 무제예요
-const PAGES: [[(&str, &str); 4]; 2] = [
-    [("untitled1", "무제"), ("untitled2", "무제"), ("untitled3", "무제"), ("untitled4", "무제")],
-    [("untitled5", "무제"), ("untitled6", "무제"), ("untitled7", "무제"), ("untitled8", "무제")],
-];
+// 탭은 한 쪽뿐이에요 (옆으로 넘기기는 없어요). 설정 버튼은 알약 오른쪽에 따로 있어요
+const TABS: [(&str, &str); 4] = [("words", "단어"), ("untitled2", "무제"), ("untitled3", "무제"), ("untitled4", "무제")];
 
 const VERT: &str = "\nattribute vec2 aPos;\nvoid main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 const FRAG: &str = include_str!("tabbar.frag");
@@ -209,10 +205,6 @@ struct Press {
     tab_index: usize,
     dragging: bool,
     was_current: bool,
-    t0: f64,
-    lx: f64,
-    lt: f64,
-    flick: bool,
 }
 struct Shot {
     tex: WebGlTexture,
@@ -672,7 +664,7 @@ impl Bar {
         let last_name = self.tabs[last].get_attribute("data-tab").unwrap_or_default();
         paint(&self.masks[0], &[(&self.geo[last], icons::icon(&last_name), None)]);
         for p in 0..2 {
-            let items: Vec<_> = PAGES[p]
+            let items: Vec<_> = TABS
                 .iter()
                 .enumerate()
                 .filter_map(|(i, (id, label))| {
@@ -720,7 +712,7 @@ impl Bar {
         let _ = tab.set_pointer_capture(e.pointer_id());
         let x0 = num(e, "clientX");
         let group = tab.get_attribute("data-group").unwrap_or_default();
-        self.press = Some(Press { id: e.pointer_id(), x0, tab, tab_index: index, dragging: false, was_current: self.is_selected(index), t0: t, lx: x0, lt: t, flick: false });
+        self.press = Some(Press { id: e.pointer_id(), x0, tab, tab_index: index, dragging: false, was_current: self.is_selected(index) });
         let _ = self.nav.set_attribute("data-press", &group);
         self.grab_group = if group.is_empty() { "main".into() } else { group };
         let _ = self.nav.class_list().add_1("is-pressed");
@@ -745,19 +737,6 @@ impl Bar {
         }
         let cx = num(e, "clientX");
         let dx = cx - p.x0;
-        let t = now();
-        let v = (cx - p.lx) / (t - p.lt).max(1.0); // px/ms
-        p.lx = cx;
-        p.lt = t;
-        // 빠르게 휙 넘기면 선택을 옮기는 게 아니라 핫바를 넘겨요. 렌즈는 제자리로 돌아가요
-        if !p.flick && p.tab_index < 4 && dx.abs() > 10.0 && v.abs() > 0.4 {
-            p.flick = true;
-            self.x.use_(MOVE);
-            self.x.target = self.geo[p.tab_index].cx;
-        }
-        if p.flick {
-            return;
-        }
         if !p.dragging && dx.abs() > 6.0 {
             p.dragging = true;
             self.x.use_(TRAIL);
@@ -786,24 +765,17 @@ impl Bar {
         let _ = p.tab.release_pointer_capture(e.pointer_id());
         self.grab.target = 0.0;
 
-        let dx = num(e, "clientX") - p.x0;
-        let flipped = commit && p.tab_index < 4 && (p.flick || (dx.abs() >= 40.0 && now() - p.t0 < 420.0));
         let mut index = p.tab_index;
-        if p.dragging && !flipped {
+        if p.dragging {
             let ahead = self.x.target + self.x.v * 0.1;
             index = self.nearest(ahead);
         }
-        if !commit || flipped {
+        if !commit {
             index = self.current;
         }
         self.x.use_(MOVE);
         self.x.target = self.geo[index].cx;
         self.releasing = true;
-        if flipped {
-            self.flip_page();
-            self.request_render();
-            return;
-        }
         if commit && self.is_selected(index) && !p.dragging && p.was_current {
             self.out.push(Out::Reselect(self.tabs[index].clone()));
         }
@@ -886,44 +858,6 @@ impl Bar {
         self.mark_current();
         self.place_fallback_pill();
         self.out.push(Out::Change(self.tabs[index].clone(), index));
-    }
-
-    // 넘길 수 있다고 알려주기: 바 안의 내용을 다음 쪽 방향으로 amt만큼(0~1) 살짝 밀었다가, 0을 주면 제자리로 돌아와요
-    fn peek(&mut self, amt: f64) {
-        if self.reduced() {
-            return;
-        }
-        let dir = if self.page == 0 { 1.0 } else { -1.0 };
-        self.page_s.target = self.page as f64 + dir * amt;
-        self.request_render();
-    }
-
-    // 핫바를 다음 쪽으로 넘겨요: 바 안의 내용만 짧고 굵게 튕기며 옆으로 밀려요
-    fn flip_page(&mut self) {
-        crate::dom::store_set("tb-hint", "1"); // 한 번 넘겨 봤으면 넘기기 안내는 다시 안 나와요
-        self.page = 1 - self.page;
-        self.apply_page_dom();
-        self.mark_current();
-        self.place_fallback_pill();
-        self.page_s.target = self.page as f64;
-        if self.reduced() {
-            self.page_s.snap(self.page as f64);
-        } else {
-            crate::dom::vibrate(8); // 짧고 가볍게 한 번
-        }
-        self.request_render();
-    }
-
-    // 버튼의 이름과 아이콘을 지금 보이는 쪽 것으로 바꿔요 (눌림·접근성·대체 화면용)
-    fn apply_page_dom(&self) {
-        for (i, (id, label)) in PAGES[self.page].iter().enumerate() {
-            let Some(tab) = self.tabs.get(i) else { continue };
-            let _ = tab.set_attribute("data-tab", id);
-            if let Some(lab) = tab.query_selector(".tab-label").ok().flatten() {
-                lab.set_text_content(Some(label));
-            }
-        }
-        self.build_icons();
     }
 
     // 코드나 키보드로 옮길 때: 렌즈가 떠올라 미끄러지고 내려앉아요
@@ -1206,40 +1140,7 @@ fn on<E: JsCast + 'static>(t: &web_sys::EventTarget, ev: &str, f: impl FnMut(E) 
     crate::dom::on(t, ev, move |e: web_sys::Event| f(e.unchecked_into()));
 }
 
-/// 처음 한 번: 탭 바를 옆으로 넘길 수 있다고 알려줘요 (쇼츠의 "위로 넘기기" 안내처럼).
-/// 바 안의 탭들이 다음 쪽으로 살짝 밀렸다 돌아오기를 두 번 하고, 그 위로 손가락이 왼쪽으로 쓸어요
-pub fn hint_once() {
-    if crate::dom::store_get("tb-hint", "") == "1" {
-        return;
-    }
-    wasm_bindgen_futures::spawn_local(async {
-        crate::dom::sleep(1800).await;
-        // 그새 넘겨 봤거나 다른 창(대화·시트)이 떠 있으면 그만둬요
-        let busy = || crate::dom::store_get("tb-hint", "") == "1" || crate::dom::app_el().is_some_and(|a| a.class_list().contains("in-thread"));
-        if busy() {
-            return;
-        }
-        crate::dom::store_set("tb-hint", "1");
-        let Some(app) = crate::dom::app_el() else { return };
-        let Ok(el) = crate::dom::doc().create_element("div") else { return };
-        el.set_class_name("tb-hint");
-        let _ = el.set_attribute("aria-hidden", "true");
-        el.set_inner_html(r#"<span class="tb-hand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 9.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V14c0 3.6-2.4 6.5-6 6.5-2.4 0-3.8-1-5-2.8L4.6 14a1.5 1.5 0 0 1 2.4-1.8L9 14"/></svg></span><b>탭 바를 옆으로 밀면 다른 탭이 나와요</b>"#);
-        let _ = app.append_child(&el);
-        let _ = el.class_list().add_1("on");
-        for _ in 0..2 {
-            with(|b| b.peek(0.32));
-            crate::dom::sleep(650).await;
-            with(|b| b.peek(0.0));
-            crate::dom::sleep(750).await;
-        }
-        let _ = el.class_list().remove_1("on");
-        crate::dom::sleep(400).await;
-        el.remove();
-    });
-}
-
-/// 탭 바를 만들어요. 밖에서 부르는 일(busy·requestRender·dropShots·setShot·flipPage)을 가진 JS 객체를 돌려줘요 (window.tabbar)
+/// 탭 바를 만들어요. 밖에서 부르는 일(busy·requestRender·dropShots·setShot)을 가진 JS 객체를 돌려줘요 (window.tabbar)
 pub fn create(nav: HtmlElement, backdrop: JsValue, page_root: HtmlElement, use_gl: bool) -> JsValue {
     let q = |s: &str| nav.query_selector(s).ok().flatten().and_then(|e| e.dyn_into::<HtmlElement>().ok());
     let tabs: Vec<HtmlElement> = crate::dom::qsa(&nav, ":scope > .tab");
@@ -1440,12 +1341,6 @@ pub fn create(nav: HtmlElement, backdrop: JsValue, page_root: HtmlElement, use_g
     set("setShot", Closure::<dyn FnMut(JsValue, JsValue)>::new(|name: JsValue, shot: JsValue| {
         let n = name.as_string().unwrap_or_default();
         with(|b| b.set_shot(n, &shot));
-    }).into_js_value());
-    set("flipPage", Closure::<dyn FnMut()>::new(|| {
-        with(|b| b.flip_page());
-    }).into_js_value());
-    set("peek", Closure::<dyn FnMut(JsValue)>::new(|a: JsValue| {
-        with(|b| b.peek(a.as_f64().unwrap_or(0.0)));
     }).into_js_value());
     api.into()
 }

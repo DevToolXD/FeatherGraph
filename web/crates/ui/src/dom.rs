@@ -14,6 +14,49 @@ pub fn qsa(root: &web_sys::Element, sel: &str) -> Vec<web_sys::HtmlElement> {
 pub fn app_el() -> Option<web_sys::HtmlElement> {
     doc().query_selector(".app").ok().flatten()?.dyn_into().ok()
 }
+pub fn by_id(id: &str) -> Option<web_sys::HtmlElement> {
+    doc().get_element_by_id(id)?.dyn_into().ok()
+}
+pub fn set_html(id: &str, html: &str) {
+    if let Some(e) = by_id(id) {
+        e.set_inner_html(html);
+    }
+}
+pub fn set_text(id: &str, t: &str) {
+    if let Some(e) = by_id(id) {
+        e.set_text_content(Some(t));
+    }
+}
+pub fn set_hidden(id: &str, hidden: bool) {
+    if let Some(e) = by_id(id) {
+        e.set_hidden(hidden);
+    }
+}
+pub fn focus(id: &str) {
+    if let Some(e) = by_id(id) {
+        let _ = e.focus();
+    }
+}
+pub fn scroll_top(id: &str) {
+    if let Some(e) = by_id(id) {
+        e.set_scroll_top(0);
+    }
+}
+/// 지금 보이는 화면인지
+pub fn screen_is(name: &str) -> bool {
+    app_el().and_then(|a| a.get_attribute("data-screen")).as_deref() == Some(name)
+}
+/// 입력칸·고르기 칸의 값
+pub fn value(e: &web_sys::Element) -> String {
+    js_sys::Reflect::get(e, &JsValue::from_str("value")).ok().and_then(|v| v.as_string()).unwrap_or_default()
+}
+pub fn set_value(e: &web_sys::Element, v: &str) {
+    let _ = js_sys::Reflect::set(e, &JsValue::from_str("value"), &JsValue::from_str(v));
+}
+/// HTML에 넣기 전에 (사용자 글과 AI 글은 반드시 거쳐요)
+pub fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
 /// 이벤트 연결
 pub fn on(target: &web_sys::EventTarget, ev: &str, f: impl FnMut(web_sys::Event) + 'static) {
     let c = Closure::<dyn FnMut(web_sys::Event)>::new(f);

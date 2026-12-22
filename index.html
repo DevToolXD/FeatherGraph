@@ -2,19 +2,39 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>FeatherGraph</title>
-<link rel="stylesheet" href="app/tokens.css?v=1">
-<link rel="stylesheet" href="app/app.css?v=1">
+<link rel="stylesheet" href="app/tokens.css?v=2">
+<link rel="stylesheet" href="app/app.css?v=2">
 </head>
 <body>
-<div class="app" data-screen="untitled1">
+<div class="app" data-screen="words">
+  <div class="topbar"><button type="button" class="glass-btn back" id="back" data-act="back" aria-label="뒤로" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button></div>
   <main class="screens">
-    <h1 class="large-title" id="title">무제</h1>
+    <section class="screen is-active" id="sc-words" data-screen="words" aria-label="단어">
+      <div class="large-title"><h1 id="words-title">단어</h1></div>
+      <div id="words-root"></div>
+    </section>
+    <section class="screen" id="sc-untitled2" data-screen="untitled2" aria-label="무제">
+      <div class="large-title"><h1>무제</h1></div>
+      
+    </section>
+    <section class="screen" id="sc-untitled3" data-screen="untitled3" aria-label="무제">
+      <div class="large-title"><h1>무제</h1></div>
+      
+    </section>
+    <section class="screen" id="sc-untitled4" data-screen="untitled4" aria-label="무제">
+      <div class="large-title"><h1>무제</h1></div>
+      
+    </section>
+    <section class="screen" id="sc-settings" data-screen="settings" aria-label="설정">
+      <div class="large-title"><h1>설정</h1></div>
+      <div id="settings-root"></div>
+    </section>
   </main>
 
   <div class="dock">
@@ -24,7 +44,7 @@
       <span class="pill" hidden></span>
       <canvas class="tabbar-canvas" aria-hidden="true"></canvas>
 
-      <button type="button" class="tab" data-tab="untitled1" data-group="main" aria-current="page"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
+      <button type="button" class="tab" data-tab="words" data-group="main" aria-current="page"><span class="tab-icon"></span><span class="tab-label">단어</span></button>
       <button type="button" class="tab" data-tab="untitled2" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
       <button type="button" class="tab" data-tab="untitled3" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
       <button type="button" class="tab" data-tab="untitled4" data-group="main"><span class="tab-icon"></span><span class="tab-label">무제</span></button>
@@ -32,6 +52,6 @@
     </nav>
   </div>
 </div>
-<script type="module" src="app/rs/boot.js?v=1"></script>
+<script type="module" src="app/rs/boot.js?v=2"></script>
 </body>
 </html>

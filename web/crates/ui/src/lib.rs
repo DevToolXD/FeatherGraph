@@ -1,5 +1,10 @@
-//! 화면 모음: 탭 바(알약바)와 그 틀.
+//! 화면 모음: 탭 바(알약바), 단어장, 설정.
+pub mod ai;
 pub mod dom;
 pub mod icons;
+pub mod quiz;
+pub mod settings;
 pub mod shell;
+pub mod store;
 pub mod tabbar;
+pub mod words;
