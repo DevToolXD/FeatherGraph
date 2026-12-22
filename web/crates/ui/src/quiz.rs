@@ -3,7 +3,7 @@
 //! 한 바퀴(round): 모두 풀고, 못 맞힌 것만 다시 풀기를 다 맞힐 때까지 해요.
 //! 그런 바퀴를 두 번 해요. 그래서 문제마다 정답을 두 번 맞혀야 끝나요.
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Ask {
     /// 낱말을 보고 뜻 쓰기
     Meaning,
@@ -11,7 +11,7 @@ pub enum Ask {
     Spelling,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Question {
     pub ask: Ask,
     pub word: String,
@@ -29,6 +29,7 @@ pub enum After {
     Done,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Quiz {
     all: Vec<Question>,
     queue: Vec<Question>,
@@ -52,6 +53,10 @@ impl Quiz {
         let mut queue = all.clone();
         shuffle(&mut queue, rnd);
         Some(Quiz { all, queue, at: 0, wrong: Vec::new(), round: 1 })
+    }
+    /// 저장해 둔 것이 멀쩡한지
+    pub fn usable(&self) -> bool {
+        self.at < self.queue.len()
     }
     pub fn current(&self) -> &Question {
         &self.queue[self.at]

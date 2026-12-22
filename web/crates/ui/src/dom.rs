@@ -57,9 +57,9 @@ pub fn set_value(e: &web_sys::Element, v: &str) {
 pub fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
-/// 이벤트 연결
-pub fn on(target: &web_sys::EventTarget, ev: &str, f: impl FnMut(web_sys::Event) + 'static) {
-    let c = Closure::<dyn FnMut(web_sys::Event)>::new(f);
+/// 이벤트 연결. 화면을 다시 그리는 중에 같은 이벤트가 겹쳐 올 수 있어서(change 등) Fn으로 받아요
+pub fn on(target: &web_sys::EventTarget, ev: &str, f: impl Fn(web_sys::Event) + 'static) {
+    let c = Closure::<dyn Fn(web_sys::Event)>::new(f);
     let _ = target.add_event_listener_with_callback(ev, c.as_ref().unchecked_ref());
     c.forget();
 }

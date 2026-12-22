@@ -36,9 +36,6 @@ const PRESS: Preset = Preset { w: 26.0, z: 1.0 };
 const EXCITE: Preset = Preset { w: 13.0, z: 1.0 };
 const PAGE: Preset = Preset { w: 20.0, z: 1.0 }; // 핫바 넘기기: 튕기지 않고 부드럽게 미끄러져요
 
-// 탭은 한 쪽뿐이에요 (옆으로 넘기기는 없어요). 설정 버튼은 알약 오른쪽에 따로 있어요
-const TABS: [(&str, &str); 4] = [("words", "단어"), ("untitled2", "무제"), ("untitled3", "무제"), ("untitled4", "무제")];
-
 const VERT: &str = "\nattribute vec2 aPos;\nvoid main() { gl_Position = vec4(aPos, 0.0, 1.0); }\n";
 const FRAG: &str = include_str!("tabbar.frag");
 
@@ -60,6 +57,10 @@ fn num(o: &JsValue, k: &str) -> f64 {
 }
 fn win() -> web_sys::Window {
     web_sys::window().expect("window")
+}
+
+fn icon_of(tab: &HtmlElement) -> String {
+    tab.get_attribute("data-icon").unwrap_or_default()
 }
 
 /* ---------- 스프링 ---------- */
@@ -338,7 +339,7 @@ impl Bar {
         let doc = crate::dom::doc();
         for tab in &self.tabs {
             let Some(holder) = tab.query_selector(".tab-icon").ok().flatten() else { continue };
-            let Some(parts) = icons::icon(&tab.get_attribute("data-tab").unwrap_or_default()) else { continue };
+            let Some(parts) = icons::icon(&icon_of(tab)) else { continue };
             let Ok(svg) = doc.create_element_ns(Some(NS), "svg") else { continue };
             let _ = svg.set_attribute("viewBox", &format!("0 0 {0} {0}", icons::SIZE));
             let _ = svg.set_attribute("aria-hidden", "true");
@@ -661,15 +662,17 @@ impl Bar {
             }
         };
         let last = self.tabs.len() - 1;
-        let last_name = self.tabs[last].get_attribute("data-tab").unwrap_or_default();
+        let last_name = icon_of(&self.tabs[last]);
         paint(&self.masks[0], &[(&self.geo[last], icons::icon(&last_name), None)]);
         for p in 0..2 {
-            let items: Vec<_> = TABS
+            // 마지막 칸은 설정 버튼이라 빼고, 화면의 탭 버튼에서 이름과 아이콘을 읽어요
+            let names: Vec<String> = self.tabs[..last].iter().map(|t| t.query_selector(".tab-label").ok().flatten().and_then(|l| l.text_content()).unwrap_or_default()).collect();
+            let items: Vec<_> = self.tabs[..last]
                 .iter()
                 .enumerate()
-                .filter_map(|(i, (id, label))| {
+                .filter_map(|(i, tab)| {
                     let g = self.geo.get(i)?;
-                    Some((g, icons::icon(id), g.label.as_ref().map(|l| (l, *label))))
+                    Some((g, icons::icon(&icon_of(tab)), g.label.as_ref().map(|l| (l, names[i].as_str()))))
                 })
                 .collect();
             paint(&self.masks[p + 1], &items);
@@ -832,7 +835,7 @@ impl Bar {
     /* ----- 선택 ----- */
     // 이 칸이 지금 선택돼 있나 (같은 칸이어도 핫바가 다르면 다른 탭이에요)
     fn is_selected(&self, index: usize) -> bool {
-        index == self.current && (index >= 4 || self.sel_page == self.page)
+        index == self.current && (index >= self.tabs.len() - 1 || self.sel_page == self.page)
     }
     fn mark_current(&self) {
         for (i, t) in self.tabs.iter().enumerate() {
@@ -847,9 +850,9 @@ impl Bar {
         if self.is_selected(index) {
             return;
         }
-        let crossing = index < 4 && self.sel_page != self.page;
+        let crossing = index + 1 < self.tabs.len() && self.sel_page != self.page;
         self.current = index;
-        if index < 4 {
+        if index + 1 < self.tabs.len() {
             self.sel_page = self.page;
         }
         if crossing {
@@ -879,7 +882,7 @@ impl Bar {
         let Some(t) = self.tabs.get(self.current) else { return };
         let nr = rect(&self.nav);
         let r = rect(t);
-        pill.set_hidden(self.current < 4 && self.sel_page != self.page);
+        pill.set_hidden(self.current + 1 < self.tabs.len() && self.sel_page != self.page);
         let d = r.width().min(r.height());
         let st = pill.style();
         let _ = st.set_property("width", &format!("{}px", js_num(d)));
@@ -990,7 +993,7 @@ impl Bar {
         let mut hh = lerp(pill_hh, lens_hh, g) * bulge * (1.0 - 0.05 * s);
         hw = hw.min(pill_hw.max(self.reach(x) + 14.0 * lift));
         let mut cx = x;
-        if self.current < 4 {
+        if self.current + 1 < self.tabs.len() {
             let d = self.sel_page as f64 - self.page_s.x;
             let vis = clamp(1.0 - d.abs() * 1.8, 0.0, 1.0);
             let bhw = self.bar_a.map(|b| b.hw).unwrap_or(f64::NAN);
@@ -1135,8 +1138,8 @@ fn js_round(v: f64) -> f64 {
     (v + 0.5).floor()
 }
 
-fn on<E: JsCast + 'static>(t: &web_sys::EventTarget, ev: &str, f: impl FnMut(E) + 'static) {
-    let mut f = f;
+fn on<E: JsCast + 'static>(t: &web_sys::EventTarget, ev: &str, f: impl Fn(E) + 'static) {
+    let f = f;
     crate::dom::on(t, ev, move |e: web_sys::Event| f(e.unchecked_into()));
 }
 

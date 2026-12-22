@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- AI가 만든 화면을 돌리는 격리된 틀이에요. 앱은 sandbox="allow-scripts"로만 열어서 저장소·쿠키·API 키를 볼 수 없고, 여기서는 인터넷도 막아요 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<script>
+// 앱이 보내 준 화면을 그대로 그려요. 저장은 앱에 부탁해요
+addEventListener("message", function once(e) {
+  if (e.source !== parent || typeof e.data.html !== "string") return;
+  removeEventListener("message", once);
+  let data = e.data.data;
+  window.store = { get: () => data, set: (v) => { data = String(v); parent.postMessage({ fgStore: data }, "*"); } };
+  document.open();
+  document.write(e.data.html);
+  document.close();
+});
+</script>
+</body>
+</html>

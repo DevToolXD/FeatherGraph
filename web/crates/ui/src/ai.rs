@@ -39,6 +39,12 @@ impl Provider {
             Provider::Gpt => "gpt-6.2-sol",
         }
     }
+    pub fn default_math_model(self) -> &'static str {
+        match self {
+            Provider::Claude => "claude-sonnet-5-6",
+            _ => self.default_model(),
+        }
+    }
 }
 
 const PROMPT: &str = "These photos show a vocabulary list or a page of text to study. Extract the vocabulary words to memorize. \
@@ -98,12 +104,16 @@ async fn call(method: &str, url: &str, headers: &[(&str, &str)], body: Option<St
     Ok(v)
 }
 
-/// photos: JPEG의 base64 (data: 머리말 없이)
 pub async fn read_words(p: Provider, key: &str, model: &str, photos: &[String]) -> Result<Vec<Word>, String> {
+    parse_words(&ask(p, key, model, PROMPT, photos).await?)
+}
+
+/// 글(과 사진)을 보내고 답 글을 받아요. photos: JPEG의 base64 (data: 머리말 없이)
+pub async fn ask(p: Provider, key: &str, model: &str, prompt: &str, photos: &[String]) -> Result<String, String> {
     let text = match p {
         Provider::Gemini => {
             let mut parts: Vec<Value> = photos.iter().map(|d| json!({"inline_data": {"mime_type": "image/jpeg", "data": d}})).collect();
-            parts.push(json!({"text": PROMPT}));
+            parts.push(json!({"text": prompt}));
             let body = json!({"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}});
             let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent", js_sys::encode_uri_component(model));
             let v = call("POST", &url, &[("content-type", "application/json"), ("x-goog-api-key", key)], Some(body.to_string())).await?;
@@ -111,8 +121,8 @@ pub async fn read_words(p: Provider, key: &str, model: &str, photos: &[String]) 
         }
         Provider::Claude => {
             let mut content: Vec<Value> = photos.iter().map(|d| json!({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}})).collect();
-            content.push(json!({"type": "text", "text": PROMPT}));
-            let mut body = json!({"model": model, "max_tokens": 16000, "messages": [{"role": "user", "content": content}]});
+            content.push(json!({"type": "text", "text": prompt}));
+            let mut body = json!({"model": model, "max_tokens": 32000, "messages": [{"role": "user", "content": content}]});
             let mut headers = vec![
                 ("content-type", "application/json"),
                 ("x-api-key", key),
@@ -126,22 +136,22 @@ pub async fn read_words(p: Provider, key: &str, model: &str, photos: &[String]) 
             }
             let v = call("POST", "https://api.anthropic.com/v1/messages", &headers, Some(body.to_string())).await?;
             match v["stop_reason"].as_str() {
-                Some("refusal") => return Err("Claude가 이 사진은 읽지 않겠다고 했어요.".into()),
-                Some("max_tokens") => return Err("단어가 너무 많아요. 사진을 나눠 넣어 주세요.".into()),
+                Some("refusal") => return Err("Claude가 이 요청은 하지 않겠다고 했어요.".into()),
+                Some("max_tokens") => return Err("답이 너무 길어졌어요. 사진을 나눠 넣어 주세요.".into()),
                 _ => {}
             }
             v["content"].as_array().map(|a| a.iter().filter(|x| x["type"] == "text").filter_map(|x| x["text"].as_str()).collect::<String>()).unwrap_or_default()
         }
         Provider::Gpt => {
             let mut content: Vec<Value> = photos.iter().map(|d| json!({"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{d}")}})).collect();
-            content.push(json!({"type": "text", "text": PROMPT}));
+            content.push(json!({"type": "text", "text": prompt}));
             let body = json!({"model": model, "response_format": {"type": "json_object"}, "messages": [{"role": "user", "content": content}]});
             let auth = format!("Bearer {key}");
             let v = call("POST", "https://api.openai.com/v1/chat/completions", &[("content-type", "application/json"), ("authorization", &auth)], Some(body.to_string())).await?;
             v["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_string()
         }
     };
-    parse_words(&text)
+    Ok(text)
 }
 
 /// 이 키로 쓸 수 있는 모델 이름들

@@ -3,7 +3,7 @@
 use crate::ai;
 use crate::dom::{self, esc};
 use crate::quiz::{self, After, Ask, Question, Quiz, ROUNDS};
-use crate::store::{self, Deck, Settings, Word};
+use crate::store::{self, Deck, Saved, Settings, Word};
 use std::cell::RefCell;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -115,8 +115,12 @@ fn review(words: &[Word]) -> String {
 }
 
 fn deck(d: &Deck) -> String {
+    let resume = store::saved(d.id).map_or(String::new(), |s| {
+        let (at, n) = s.quiz.progress();
+        format!(r#"<div class="card pad"><p class="eyebrow">풀던 시험</p><h2 class="card-title">{ROUNDS}바퀴 중 {}바퀴 · {at}/{n}</h2><div class="stack inner"><button type="button" class="btn primary" data-act="continue">이어서 풀기</button></div></div>"#, s.quiz.round)
+    });
     let mut h = format!(
-        r#"<div class="card pad"><p class="eyebrow">{n}개</p><h2 class="card-title">시험 보기</h2><p class="card-body">문제마다 두 번 맞히면 끝나요. 모르면 빈칸으로 내요.</p><div class="stack inner"><button type="button" class="btn primary" data-act="start" data-arg="meaning">뜻 맞히기</button><button type="button" class="btn primary" data-act="start" data-arg="spelling">스펠링 맞히기</button><button type="button" class="btn primary" data-act="start" data-arg="both">둘 다</button></div></div><ul class="card rows">"#,
+        r#"{resume}<div class="card pad"><p class="eyebrow">{n}개</p><h2 class="card-title">새로 시험 보기</h2><p class="card-body">문제마다 두 번 맞히면 끝나요. 모르면 빈칸으로 내요.</p><div class="stack inner"><button type="button" class="btn primary" data-act="start" data-arg="meaning">뜻 맞히기</button><button type="button" class="btn primary" data-act="start" data-arg="spelling">스펠링 맞히기</button><button type="button" class="btn primary" data-act="start" data-arg="both">둘 다</button></div></div><ul class="card rows">"#,
         n = d.words.len()
     );
     for w in &d.words {
@@ -177,19 +181,9 @@ fn today() -> String {
     format!("{}월 {}일 단어장", d.get_month() + 1, d.get_date())
 }
 
-pub fn home_tab() {
-    STATE.with(|s| s.borrow_mut().error.clear());
-    // 읽는 중이면 그대로 둬요
-    if STATE.with(|s| matches!(s.borrow().view, View::Reading)) {
-        return render();
-    }
-    set(View::Home);
-}
-
 fn leave_allowed() -> bool {
     let ask = STATE.with(|s| match s.borrow().view {
         View::Review { .. } => Some("저장하지 않고 나갈까요?"),
-        View::Ask | View::Result { .. } | View::Pass { .. } => Some("시험을 그만둘까요?"),
         _ => None,
     });
     ask.is_none_or(|m| web_sys::window().and_then(|w| w.confirm_with_message(m).ok()).unwrap_or(true))
@@ -246,10 +240,12 @@ pub fn act(name: &str, arg: &str) {
                 let mut d = store::decks();
                 d.retain(|x| x.id != id);
                 store::save_decks(&d);
+                store::save_quiz(id, None);
                 set(View::Home);
             }
         }
         "start" => start(arg),
+        "continue" => resume(),
         "next" => next(false),
         "accept" => next(true),
         "resume" => {
@@ -317,7 +313,11 @@ fn start(kind: &str) {
     };
     let list: Vec<Question> = d.words.iter().flat_map(|w| kinds.iter().map(move |k| Question { ask: *k, word: w.word.clone(), meaning: w.meaning.clone() })).collect();
     let Some(z) = Quiz::new(list, &mut rnd) else { return };
+    if store::saved(d.id).is_some() && !web_sys::window().and_then(|w| w.confirm_with_message("풀던 시험을 버리고 처음부터 할까요?").ok()).unwrap_or(true) {
+        return;
+    }
     STATE.with(|s| s.borrow_mut().quiz = Some(z));
+    keep(None);
     set(View::Ask);
     dom::scroll_top("sc-words");
     dom::focus("answer-in");
@@ -333,6 +333,7 @@ pub fn submit() {
         }
     });
     if let Some(correct) = correct {
+        keep(Some((answer.clone(), correct)));
         set(View::Result { answer, correct });
         dom::scroll_top("sc-words");
         dom::focus("next");
@@ -346,6 +347,11 @@ fn next(accept: bool) {
         st.quiz.as_mut().map(|z| z.advance(correct || accept, &mut rnd))
     });
     match after {
+        Some(After::Done) => store::save_quiz(STATE.with(|s| s.borrow().deck), None),
+        Some(_) => keep(None),
+        None => {}
+    }
+    match after {
         Some(After::Next) => {
             set(View::Ask);
             dom::focus("answer-in");
@@ -356,8 +362,35 @@ fn next(accept: bool) {
     }
 }
 
+/// 지금 시험을 저장해요
+fn keep(answered: Option<(String, bool)>) {
+    STATE.with(|s| {
+        let mut st = s.borrow_mut();
+        let deck = st.deck;
+        if let Some(quiz) = st.quiz.take() {
+            let saved = Saved { quiz, answered };
+            store::save_quiz(deck, Some(&saved));
+            st.quiz = Some(saved.quiz);
+        }
+    });
+}
+
+fn resume() {
+    let Some(s) = store::saved(STATE.with(|s| s.borrow().deck)) else { return render() };
+    let answered = s.answered;
+    STATE.with(|st| st.borrow_mut().quiz = Some(s.quiz));
+    dom::scroll_top("sc-words");
+    match answered {
+        Some((answer, correct)) => set(View::Result { answer, correct }),
+        None => {
+            set(View::Ask);
+            dom::focus("answer-in");
+        }
+    }
+}
+
 /// 사진을 줄여 JPEG base64로 (긴 쪽 2000px)
-async fn shrink(file: web_sys::File) -> Result<String, JsValue> {
+pub async fn shrink(file: web_sys::File) -> Result<String, JsValue> {
     let url = web_sys::Url::create_object_url_with_blob(&file)?;
     let img = web_sys::HtmlImageElement::new()?;
     img.set_src(&url);
